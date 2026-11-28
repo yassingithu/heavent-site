@@ -31,11 +31,15 @@ async function photosUtilisees() {
  * - jamais de portraits, de mannequins ni de visages mis en avant (tags Pixabay) ni de références visuelles étrangères à l'agence ;
  * - Nawar (thème « parfum ») : uniquement des photos dont les tags parlent de parfum/flacon, et jamais de personnes.
  */
-const HORS_MARQUE = /\b(portrait|model|models|fashion|selfie|face|faces|asian|chinese|japanese|korean|thai|vietnamese|indian|glamour|sexy|lingerie|bikini|nude|tattoo)\b/i;
+const HORS_MARQUE = /\b(portrait|model|models|fashion|selfie|face|faces|asian|chinese|japanese|korean|thai|vietnamese|indian|glamour|sexy|lingerie|bikini|nude|tattoo|cosplay|costume|costumes|student|students|school|schoolgirl|uniform|uniforms|cute|anime|teen|teens|teenager|teenagers|kawaii|doll|dress-up|halloween|erotic|seductive|pretty|swimsuit|underwear|cheerleader|kid|kids|child|children|baby|toddler)\b/i;
 const PERSONNES = /\b(woman|women|girl|girls|man|men|boy|lady|female|male|people|person|beauty|hair|lips|makeup|make-up|skin|hand|hands)\b/i;
 const PARFUM = /\b(perfume|perfumes|fragrance|cologne|bottle|bottles|scent|incense|oud|aroma|aromatherapy|essential oil|atomizer|spray)\b/i;
+const FEMININ_SEUL = /\b(woman|women|girl|girls|lady|ladies|female|young woman)\b/i;
+const MARIAGE = /\b(wedding|bride|groom|couple|marriage|bouquet|henna|mehndi|caftan|kaftan|ceremony)\b/i;
 const photoCoherente = (tags: string, theme: string) => {
   if (HORS_MARQUE.test(tags)) return false;
+  // Jamais de photo centrée sur une fille ou une femme seule, sauf univers mariage / couple
+  if (FEMININ_SEUL.test(tags) && !MARIAGE.test(tags)) return false;
   if (theme === "parfum") return PARFUM.test(tags) && !PERSONNES.test(tags);
   return true;
 };
