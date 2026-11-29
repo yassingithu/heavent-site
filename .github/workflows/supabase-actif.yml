@@ -17,13 +17,21 @@ jobs:
       - name: Réveiller la base Supabase
         run: |
           code=$(curl -s -o reponse.txt -w "%{http_code}" -X POST \
-            "https://mapiwnsjsluiwmnulhqk.supabase.co/rest/v1/rpc/maintenir_actif" \
+            --max-time 30 "https://mapiwnsjsluiwmnulhqk.supabase.co/rest/v1/rpc/maintenir_actif" \
             -H "apikey: sb_publishable_FuR1ZTbO1AX8nVdtVz9KYQ_0pJQs7dz" \
             -H "Content-Type: application/json" -d '{}')
           echo "Réponse $code : $(cat reponse.txt)"
           test "$code" = "200"
       - name: Vérifier que le site répond
-        run: test "$(curl -s -o /dev/null -w '%{http_code}' https://heaventagency.com/)" = "200"
+        run: |
+          # 3 essais, 20 s maximum chacun : un petit coup de lenteur de l'hébergeur ne doit pas déclencher d'alerte
+          for essai in 1 2 3; do
+            code=$(curl -s -m 20 -o /dev/null -w '%{http_code}' https://heaventagency.com/ || true)
+            echo "Essai $essai : $code"
+            test "$code" = "200" && exit 0
+            sleep 20
+          done
+          exit 1
 
       # GitHub coupe les tâches planifiées d'un dépôt sans aucun commit depuis 60 jours : on l'évite.
       - uses: actions/checkout@v4
