@@ -22,12 +22,16 @@ const CHAMPS_PROFIL: [string, string][] = [
 /** Photo d'un candidat : lue par lien temporaire dans l'espace privé. */
 function PhotoCrew({ fichier, alt, className }: { fichier: string; alt: string; className?: string }) {
   const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => { let actif = true; photoCrewUrl(fichier).then((u) => { if (actif) setUrl(u); }); return () => { actif = false; }; }, [fichier]);
-  return url ? <img src={url} alt={alt} className={className} /> : <div className={className} />;
+  const [casse, setCasse] = useState(false);
+  useEffect(() => { let actif = true; setCasse(false); photoCrewUrl(fichier).then((u) => { if (actif) setUrl(u); }); return () => { actif = false; }; }, [fichier]);
+  return url && !casse ? <img src={url} alt={alt} className={className} onError={() => setCasse(true)} /> : <div className={className} />;
 }
 
 /** Petite photo ronde d'une ligne : le lien privé n'est demandé que lorsque la ligne apparaît à l'écran, gardé 50 min (le lien dure 1 h), jamais gardé en cas d'échec. */
 const vignettes = new Map<string, { url: string; le: number }>();
+/** Fichiers dont l'image a échoué (lien expiré ou fichier absent) : un seul nouvel essai toutes les 5 min, jamais en boucle. */
+const echecs = new Map<string, number>();
+const echecRecent = (fichier: string) => Date.now() - (echecs.get(fichier) ?? 0) < 5 * 60 * 1000;
 const vignetteValide = (fichier: string) => { const v = vignettes.get(fichier); return v && Date.now() - v.le < 50 * 60 * 1000 ? v.url : null; };
 function Vignette({ fichier, initiale, grande, grise }: { fichier?: string | null; initiale: string; grande?: boolean; grise?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -36,6 +40,7 @@ function Vignette({ fichier, initiale, grande, grise }: { fichier?: string | nul
   const [essai, setEssai] = useState(0);
   useEffect(() => {
     if (!fichier || vignetteValide(fichier) || !ref.current) return;
+    if (echecRecent(fichier) && essai === 0) return; // déjà échoué il y a peu : on garde la lettre
     let actif = true;
     const obs = new IntersectionObserver((entrees) => {
       if (!entrees.some((e) => e.isIntersecting)) return;
@@ -49,7 +54,12 @@ function Vignette({ fichier, initiale, grande, grise }: { fichier?: string | nul
     <span ref={ref} aria-hidden="true" className={`grid flex-none place-items-center overflow-hidden rounded-none border border-[#DCCDAA] bg-[#FAF6EC] font-serif text-lg text-[#7A5F1F] ${grande ? "h-20 w-[60px]" : "h-14 w-[42px]"}`}>
       {url ? (
         <img src={url} alt="" loading="lazy" onLoad={() => setPret(true)}
-          onError={() => { if (fichier) vignettes.delete(fichier); setUrl(null); setPret(false); setEssai((n) => n + 1); }}
+          onError={() => {
+            if (!fichier) return;
+            const dejaEchoue = echecRecent(fichier);
+            vignettes.delete(fichier); echecs.set(fichier, Date.now()); setUrl(null); setPret(false);
+            if (!dejaEchoue) setEssai((n) => n + 1); // un seul nouvel essai (lien expiré), puis la lettre
+          }}
           className={`col-start-1 row-start-1 h-full w-full object-cover object-[50%_15%] ${grise ? "grayscale" : ""} transition-opacity duration-200 ease-out motion-reduce:transition-none ${pret ? "opacity-100" : "opacity-0"}`} />
       ) : null}
       {!pret && <span className="col-start-1 row-start-1">{initiale}</span>}
@@ -298,7 +308,7 @@ export default function FichesProfilStaff({ rechercheExterne, gestion }: { reche
         </div>
       </CardHeader>
       <CardContent className="space-y-4 px-3 sm:px-6">
-        {gestion && aTraiter.length > 0 && (
+        {gestion && !recherche.trim() && aTraiter.length > 0 && (
           <section className="border border-[#A8933F]/60 border-l-[3px] border-l-[#8C6D22] bg-[#FBF6E9] p-3" aria-label="Candidatures à traiter" data-testid="crews-a-traiter">
             <h3 className="mb-3 text-[11px] font-medium uppercase tracking-[.18em] text-[#7A5F1F]">Candidatures à traiter · <span className="font-serif text-lg normal-case tracking-normal">{aTraiter.length}</span></h3>
             <ul className="space-y-4">
@@ -317,7 +327,7 @@ export default function FichesProfilStaff({ rechercheExterne, gestion }: { reche
             </ul>
           </section>
         )}
-        {gestion && aTraiter.length === 0 && <p className="text-xs text-muted-foreground" data-testid="crews-aucune-candidature">Aucune candidature à traiter.</p>}
+        {gestion && !recherche.trim() && aTraiter.length === 0 && <p className="text-xs text-muted-foreground" data-testid="crews-aucune-candidature">Aucune candidature à traiter.</p>}
         {filtres.length === 0 ? (
           <p className="py-4 text-center text-sm text-muted-foreground">{staff.length === 0 ? "Aucun membre du personnel pour l'instant." : <>Aucun hôte ne correspond. <button type="button" className="text-[#7A5F1F] underline underline-offset-4" onClick={() => setRecherche("")}>Tout afficher</button></>}</p>
         ) : (
@@ -364,7 +374,7 @@ export default function FichesProfilStaff({ rechercheExterne, gestion }: { reche
                       {consulte.email && <Button asChild size="sm" variant="outline" className="h-11 rounded-none border-[#141414]"><a href={`mailto:${consulte.email}`}><Mail className="mr-1 h-4 w-4" /> E-mail</a></Button>}
                     </div>
                   )}
-                  {[["Profil", CHAMPS_PROFIL], ["Mensurations", CHAMPS_TAILLES]].map(([titre, champs]) => (
+                  {[["Profil", CHAMPS_PROFIL], ["Mensurations", CHAMPS_TAILLES]].filter(([, champs]) => (champs as [string, string][]).some(([k]) => valeur(consulte, k) !== "")).map(([titre, champs]) => (
                     <div key={titre as string}>
                       <div className="text-[11px] uppercase tracking-widest text-[#7A5F1F] mb-1">{titre as string}</div>
                       <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
