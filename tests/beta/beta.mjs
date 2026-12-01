@@ -56,6 +56,15 @@ async function clicOnglet(page, nom) {
   await sous.waitFor({ state: "visible", timeout: 5000 });
   return sous.click();
 }
+/** Ouvre la fiche d'un crew depuis la liste unique (Personnel > Profils), puis « Modifier ». */
+async function ouvrirFicheCrew(page, prenom) {
+  const nom = prenom ? new RegExp(`Ouvrir la fiche de ${prenom}`) : /Ouvrir la fiche de/;
+  await page.getByRole("button", { name: nom }).first().click(); await page.waitForTimeout(800);
+}
+async function modifierFicheCrew(page, prenom) {
+  await ouvrirFicheCrew(page, prenom);
+  await page.getByRole("dialog").getByRole("button", { name: /^Modifier$/ }).click();
+}
 const toasts = async (page) => (await page.locator("li[data-state]").allInnerTexts()).join(" | ");
 
 // 1. Demande client → devis → équipe → contrats → fiches de paie → espace du crew
@@ -219,7 +228,7 @@ await scenario("Admin : corriger les dispos, changer un mot de passe, bannir un 
   verifier(base.disponibilites.filter((d) => d.staff_id === base.staff[1].id && d.disponible && d.creneau).length >= 3, "les disponibilités corrigées n'ont pas été enregistrées");
   notes.push("disponibilités d'une journée corrigées");
   await clicOnglet(page, /Personnel$/); await page.waitForTimeout(800);
-  await page.locator('button[title="Modifier la fiche / mot de passe"]').first().click(); await page.waitForTimeout(800);
+  await modifierFicheCrew(page); await page.waitForTimeout(800);
   await page.getByPlaceholder("Nouveau mot de passe").fill("Heavent2026!"); await page.getByPlaceholder("Confirmer").fill("Heavent2026!");
   await page.getByRole("button", { name: "Changer le mot de passe" }).click(); await page.waitForTimeout(1000);
   verifier(base.appelsFonctions.some((a) => a.nom === "admin-change-password" && a.corps.newPassword), "le changement de mot de passe n'est pas parti");
@@ -419,6 +428,34 @@ await scenario("Admin : mail d'accompagnement du devis (modèles, frais, délai,
   verifier((await page.getByTestId("mail-objet").innerText()).startsWith("Devis"), "objet absent");
   await page.screenshot({ path: `${CAPTURES}/6-mail-devis-iphone.png`, fullPage: true });
   notes.push("mail : prénom, frais, question équipe, délai, modèle Nawar, avertissement de retouche OK");
+  verifier(!erreurs.length, "erreurs JavaScript : " + erreurs.join(" ; "));
+  await ctx.close();
+});
+
+// 3 ter ter ter. Personnel : une seule liste de crews (plus de doublon), bandeau des candidatures, fiche avec suivi
+await scenario("Admin : liste unique des crews (recherche, candidatures à traiter, fiche avec statut et remarques)", async (notes) => {
+  const base = nouvelleBase();
+  base.staff.forEach((x, i) => { x.statut_candidature = i === 0 ? "en_attente" : "approuve"; });
+  const { page, ctx, erreurs } = await contexte(navigateur, base, ADMIN, { mobile: true });
+  await connecter(page, BASE, ADMIN, "/admin");
+  await clicOnglet(page, /Personnel$/); await page.waitForTimeout(1000);
+  verifier(await page.getByTestId("crews-liste-unique").count() === 1, "la liste unique des crews est absente");
+  verifier(!(await page.getByText("Gestion du Personnel").count()), "l'ancienne seconde liste « Gestion du Personnel » est encore là");
+  verifier(await page.getByTestId("crews-a-traiter").count() === 1, "le bandeau « Candidatures à traiter » manque alors qu'une candidature est en attente");
+  const prenom = base.staff[0].prenom;
+  const lignes = page.getByTestId("crews-lignes").locator("li");
+  const total = await lignes.count();
+  verifier(total === base.staff.length - 1, `la personne à traiter doit être dans le bandeau seulement (${total} lignes pour ${base.staff.length - 1} attendues)`);
+  await page.getByTestId("crews-recherche").fill(base.staff[1].prenom); await page.waitForTimeout(300);
+  verifier(await lignes.count() >= 1 && await lignes.count() < total, "la recherche ne réduit pas la liste");
+  await page.getByTestId("crews-recherche").fill(""); await page.waitForTimeout(200);
+  await page.getByRole("button", { name: new RegExp(`Ouvrir la fiche de ${base.staff[1].prenom}`) }).first().click(); await page.waitForTimeout(800);
+  verifier(await page.getByTestId("fiche-gestion").count() === 1, "la fiche n'a pas le bloc statut / remarques");
+  verifier(await page.getByRole("button", { name: /Supprimer le dossier/ }).count() === 1, "« Supprimer le dossier » manque dans la fiche");
+  await page.screenshot({ path: `${CAPTURES}/7-crews-fiche-iphone.png`, fullPage: false });
+  await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+  await page.screenshot({ path: `${CAPTURES}/7-crews-liste-iphone.png`, fullPage: false });
+  notes.push(`une seule liste (${total} lignes + bandeau), recherche, fiche avec statut/remarques/suppression OK`);
   verifier(!erreurs.length, "erreurs JavaScript : " + erreurs.join(" ; "));
   await ctx.close();
 });
@@ -1063,7 +1100,8 @@ await scenario("Cohérence : devis signé/facturé archivable (pas supprimable),
   verifier(!base.devis.some((d) => d.id === "dvB"), "le brouillon n'est pas supprimé");
   // Crew avec fiche de paie : la suppression ne détruit pas contrats ni fiches de paie (obligation légale), elle l'annonce avant
   await clicOnglet(page, /Personnel$/); await page.waitForTimeout(1000);
-  await page.locator("tr", { hasText: s1.prenom }).filter({ hasText: s1.nom }).getByRole("button", { name: /Supprimer/ }).first().click(); await page.waitForTimeout(500);
+  await ouvrirFicheCrew(page, s1.prenom);
+  await page.getByRole("dialog").getByRole("button", { name: /Supprimer le dossier/ }).click(); await page.waitForTimeout(500);
   const fenetre = await page.getByRole("alertdialog").innerText();
   verifier(/Conservés/.test(fenetre) && /fiches de paie/.test(fenetre) && /Effacer les données/.test(fenetre), "la suppression d'un crew avec fiches de paie n'annonce pas ce qui est conservé : " + fenetre.replace(/\s+/g, " ").slice(0, 400));
   await page.keyboard.press("Escape"); await page.waitForTimeout(300);
@@ -2077,7 +2115,7 @@ await scenario("Historique : fiche crew (candidature, bannissement, réactivatio
   const { page, ctx, erreurs } = await contexte(navigateur, base, ADMIN, { mobile: true });
   await connecter(page, BASE, ADMIN, "/admin");
   await clicOnglet(page, /Personnel$/); await page.waitForTimeout(1000);
-  await page.locator('button[title="Modifier la fiche / mot de passe"]').first().click(); await page.waitForTimeout(1000);
+  await modifierFicheCrew(page); await page.waitForTimeout(1000);
   const bloc = page.getByRole("dialog").getByTestId("historique-fiche");
   await bloc.scrollIntoViewIfNeeded();
   verifier((await bloc.getByRole("listitem").count()) === 0, "le bloc doit être replié au départ");
