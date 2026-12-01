@@ -244,7 +244,7 @@ export default function FichesProfilStaff({ rechercheExterne, gestion }: { reche
   }, []);
 
   const chargerStaff = () =>
-    supabase.from("staff").select("id, nom, prenom, email, telephone, ville, langues, genre, banni, photo, statut_candidature").order("nom").then(({ data }) => setStaff((data ?? []) as StaffComplet[]));
+    supabase.from("staff").select("id, nom, prenom, email, telephone, ville, langues, genre, banni, photo, statut_candidature, permis").order("nom").then(({ data }) => setStaff((data ?? []) as StaffComplet[]));
   useEffect(() => { chargerStaff(); }, []);
   // le parent a changé un statut, supprimé un dossier… : on recharge
   useEffect(() => { if (gestion) { chargerStaff(); } }, [gestion?.personnes]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -257,7 +257,7 @@ export default function FichesProfilStaff({ rechercheExterne, gestion }: { reche
   const filtres = useMemo(() => {
     const mots = norm(recherche).split(/\s+/).filter(Boolean);
     const chiffres = (t: unknown) => String(t ?? "").replace(/\D/g, "").replace(/^(00)?212/, "").replace(/^0/, "");
-    const botte = (x: StaffComplet) => norm([x.prenom, x.nom, x.email, x.telephone, x.ville, x.langues].map((v) => String(v ?? "")).join(" ")).replace(/\s+/g, "") + "|" + chiffres(x.telephone);
+    const botte = (x: StaffComplet) => norm([x.prenom, x.nom, x.email, x.telephone, x.ville, x.langues].map((v) => String(v ?? "")).join(" ") + (x.permis ? " permis" : "")).replace(/\s+/g, "") + "|" + chiffres(x.telephone);
     const liste = mots.length ? staff.filter((x) => { const b = botte(x); return mots.every((m) => b.includes(m.replace(/\s+/g, "")) || (/^[\d+]+$/.test(m) && chiffres(m).length > 1 && b.includes(chiffres(m)))); }) : [...staff];
     return liste.sort((a, b) => `${a.prenom} ${a.nom}`.localeCompare(`${b.prenom} ${b.nom}`, "fr", { sensitivity: "base" }));
   }, [staff, recherche]);
@@ -343,7 +343,10 @@ export default function FichesProfilStaff({ rechercheExterne, gestion }: { reche
                   <Vignette grise={s.banni || st === "refuse"} fichier={s.photo} initiale={String(s.prenom ?? "").charAt(0).toUpperCase()} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-serif text-[17px] leading-tight text-[#141414]">{s.prenom} {s.nom}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{[s.ville, s.langues].filter(Boolean).join(" · ") || s.email}</span>
+                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <span className="min-w-0 truncate">{[s.ville, s.langues].filter(Boolean).join(" · ") || s.email}</span>
+                      {s.permis && <span className="flex-none rounded-none border border-[#8C6D22]/50 px-1 py-px text-[10px] font-medium uppercase tracking-[.1em] text-[#7A5F1F]" data-testid="puce-permis" title="A le permis de conduire">Permis</span>}
+                    </span>
                   </span>
                   {(s.banni || st !== "approuve") && (
                     <span className={`flex-none rounded-none border px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-[.12em] ${s.banni || st === "refuse" ? "border-[#9C4A2C]/50 text-[#9C4A2C]" : "border-[#8C6D22]/50 text-[#7A5F1F]"}`}>{s.banni ? "Banni" : STATUT_LIBELLE[st] ?? st}</span>

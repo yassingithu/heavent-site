@@ -435,7 +435,8 @@ await scenario("Admin : mail d'accompagnement du devis (modèles, frais, délai,
 // 3 ter ter ter. Personnel : une seule liste de crews (plus de doublon), bandeau des candidatures, fiche avec suivi
 await scenario("Admin : liste unique des crews (recherche, candidatures à traiter, fiche avec statut et remarques)", async (notes) => {
   const base = nouvelleBase();
-  base.staff.forEach((x, i) => { x.statut_candidature = i === 0 ? "en_attente" : "approuve"; });
+  base.staff.forEach((x, i) => { x.statut_candidature = i === 0 ? "en_attente" : "approuve"; x.permis = false; });
+  base.staff[2].permis = true;
   const { page, ctx, erreurs } = await contexte(navigateur, base, ADMIN, { mobile: true });
   await connecter(page, BASE, ADMIN, "/admin");
   await clicOnglet(page, /Personnel$/); await page.waitForTimeout(1000);
@@ -448,6 +449,10 @@ await scenario("Admin : liste unique des crews (recherche, candidatures à trait
   verifier(total === base.staff.length - 1, `la personne à traiter doit être dans le bandeau seulement (${total} lignes pour ${base.staff.length - 1} attendues)`);
   await page.getByTestId("crews-recherche").fill(base.staff[1].prenom); await page.waitForTimeout(300);
   verifier(await lignes.count() >= 1 && await lignes.count() < total, "la recherche ne réduit pas la liste");
+  await page.getByTestId("crews-recherche").fill(""); await page.waitForTimeout(200);
+  verifier(await page.getByTestId("puce-permis").count() === 1, "la puce « Permis » doit apparaître sur la seule personne qui a le permis");
+  await page.getByTestId("crews-recherche").fill("permis"); await page.waitForTimeout(300);
+  verifier(await lignes.count() === 1, "chercher « permis » doit ne garder que les personnes qui l'ont");
   await page.getByTestId("crews-recherche").fill(""); await page.waitForTimeout(200);
   await page.getByRole("button", { name: new RegExp(`Ouvrir la fiche de ${base.staff[1].prenom}`) }).first().click(); await page.waitForTimeout(800);
   verifier(await page.getByTestId("fiche-gestion").count() === 1, "la fiche n'a pas le bloc statut / remarques");
